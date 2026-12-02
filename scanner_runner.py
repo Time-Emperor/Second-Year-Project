@@ -27,6 +27,8 @@ def execute_audit_rules(rules_path: str = "rules.json", category_filter: str = "
         rule_id = rule.get("rule_id", "UNKNOWN")
         severity = rule.get("severity", "Medium")
         description = rule.get("description", rule_id)
+        impact = rule.get("impact", "")
+        remediation = rule.get("remediation", "")
 
         try:
             if category == "ssh":
@@ -40,6 +42,17 @@ def execute_audit_rules(rules_path: str = "rules.json", category_filter: str = "
             else:
                 continue
 
+            # Ensure rule-level impact and remediation are always populated
+            if impact:
+                result["impact"] = impact
+            elif not result.get("impact"):
+                result["impact"] = "Security impact details are not specified for this rule."
+
+            if remediation:
+                result["remediation"] = remediation
+            elif not result.get("remediation"):
+                result["remediation"] = "Review system configuration and apply hardening guidance for this rule."
+
             results.append(result)
         except Exception as exc:
             results.append(
@@ -51,7 +64,9 @@ def execute_audit_rules(rules_path: str = "rules.json", category_filter: str = "
                     passed=False,
                     actual="error",
                     expected=str(rule.get("expected") or rule.get("expected_octal") or "no_suid"),
-                    error=str(exc)
+                    error=str(exc),
+                    impact=impact,
+                    remediation=remediation
                 )
             )
 

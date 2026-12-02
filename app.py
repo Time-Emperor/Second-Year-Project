@@ -1,3 +1,4 @@
+import json
 import os
 import re
 from datetime import datetime
@@ -57,6 +58,7 @@ class ScanReport(db.Model):
     total_checks = db.Column(db.Integer, nullable=False)
     execution_time = db.Column(db.Float, default=0.0)
     report_file = db.Column(db.String(255), nullable=True)
+    results_json = db.Column(db.Text, nullable=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
 
 
@@ -79,6 +81,8 @@ def ensure_schema():
             conn.execute(text("ALTER TABLE scan_reports ADD COLUMN execution_time FLOAT DEFAULT 0.0"))
         if "report_file" not in report_cols:
             conn.execute(text("ALTER TABLE scan_reports ADD COLUMN report_file VARCHAR(255)"))
+        if "results_json" not in report_cols:
+            conn.execute(text("ALTER TABLE scan_reports ADD COLUMN results_json TEXT"))
 
     for user in User.query.all():
         user_reports = ScanReport.query.filter_by(user_id=user.id).order_by(ScanReport.id.asc()).all()
@@ -250,7 +254,7 @@ def get_system_health() -> dict:
     }
 
 
-def inject_report_controls(html_path: str, dashboard_url: str):
+def inject_report_controls(html_path: str, dashboard_url: str, download_url: str = ""):
     if not os.path.exists(html_path):
         return
 
@@ -264,15 +268,13 @@ def inject_report_controls(html_path: str, dashboard_url: str):
         flags=re.DOTALL
     )
 
+    download_btn_html = (
+        f'<a href="{download_url}" download class="ahhcs-action-btn">Download HTML</a>'
+        if download_url else ""
+    )
+
     controls_html = f"""<!-- AHHCS_CONTROLS_START -->
     <style>
-        body {{
-            background: #ffffff;
-            color: #000000;
-            font-family: monospace;
-            margin: 0;
-            padding: 0 16px 32px 16px;
-        }}
         #ahhcs-top-bar {{
             max-width: 1060px;
             margin: 18px auto 12px auto;
@@ -282,7 +284,16 @@ def inject_report_controls(html_path: str, dashboard_url: str):
             font-family: monospace;
             display: flex;
             align-items: center;
-            justify-content: flex-start;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            box-sizing: border-box;
+        }}
+        .ahhcs-actions {{
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
         }}
         .ahhcs-back-btn {{
             text-decoration: none;
@@ -295,8 +306,19 @@ def inject_report_controls(html_path: str, dashboard_url: str):
             align-items: center;
             gap: 6px;
         }}
-        .ahhcs-back-btn:hover {{
-            background: #262626;
+        .ahhcs-action-btn {{
+            text-decoration: none;
+            background: #ffffff;
+            color: #000000;
+            padding: 8px 14px;
+            font-weight: bold;
+            border: 1px solid #000000;
+            cursor: pointer;
+            font-family: monospace;
+            font-size: 13px;
+        }}
+        .ahhcs-action-btn:hover {{
+            background: #f1f5f9;
         }}
         #ahhcs-severity-bar {{
             max-width: 1060px;
@@ -321,129 +343,45 @@ def inject_report_controls(html_path: str, dashboard_url: str):
             border: 1px solid #000000;
             color: #000000;
         }}
-        .ahhcs-sev-btn[data-sev="ALL"] {{ border-color: #000000; color: #000000; }}
-        .ahhcs-sev-btn[data-sev="HIGH"] {{ border-color: #dc2626; color: #dc2626; }}
-        .ahhcs-sev-btn[data-sev="MEDIUM"] {{ border-color: #d97706; color: #b45309; }}
-        .ahhcs-sev-btn[data-sev="LOW"] {{ border-color: #16a34a; color: #16a34a; }}
-        .ahhcs-sev-btn[data-sev="NONE"] {{ border-color: #4b5563; color: #4b5563; }}
         .ahhcs-sev-btn.active {{
             background: #000000 !important;
             color: #ffffff !important;
-            border-color: #000000 !important;
         }}
         .ahhcs-hidden {{
             display: none !important;
         }}
+        @media print {{
+            #ahhcs-top-bar, #ahhcs-severity-bar {{
+                display: none !important;
+            }}
+        }}
     </style>
     <div id="ahhcs-top-bar">
-        <a href="{dashboard_url}" class="ahhcs-back-btn">
-            <span>&larr;</span>
-            <span>Back to Dashboard</span>
-        </a>
+        <a href="{dashboard_url}" class="ahhcs-back-btn">&larr; Back to Dashboard</a>
+        <div class="ahhcs-actions">
+            <button type="button" class="ahhcs-action-btn" onclick="window.print()">Print / Save PDF</button>
+            {download_btn_html}
+        </div>
     </div>
-
     <div id="ahhcs-severity-bar">
-        <span style="color:#000000;font-weight:bold;margin-right:4px;">Severity:</span>
+        <span style="font-weight:bold;">Severity:</span>
         <button type="button" class="ahhcs-sev-btn active" data-sev="ALL" onclick="ahhcsFilterSeverity('ALL')">[ALL]</button>
         <button type="button" class="ahhcs-sev-btn" data-sev="HIGH" onclick="ahhcsFilterSeverity('HIGH')">[HIGH]</button>
         <button type="button" class="ahhcs-sev-btn" data-sev="MEDIUM" onclick="ahhcsFilterSeverity('MEDIUM')">[MID]</button>
         <button type="button" class="ahhcs-sev-btn" data-sev="LOW" onclick="ahhcsFilterSeverity('LOW')">[LOW]</button>
         <button type="button" class="ahhcs-sev-btn" data-sev="NONE" onclick="ahhcsFilterSeverity('NONE')">[NONE]</button>
     </div>
-
     <script>
-    function ahhcsDetectSectionSeverity(text) {{
-        const u = (text || "").toUpperCase().replace(/\\s+/g, " ").trim();
-        if (u.includes("HIGH SEVERITY") || /^HIGH\\b/.test(u)) return "HIGH";
-        if (u.includes("MEDIUM SEVERITY") || /^MEDIUM\\b/.test(u) || /^MID\\b/.test(u)) return "MEDIUM";
-        if (u.includes("LOW SEVERITY") || /^LOW\\b/.test(u)) return "LOW";
-        if (u.includes("GENERAL / UNCLASSIFIED") || u.includes("UNCLASSIFIED") || u.includes("NONE SEVERITY") || /^NONE\\b/.test(u)) return "NONE";
-        return null;
-    }}
-
-    function ahhcsPlaceSeverityBar() {{
-        const bar = document.getElementById("ahhcs-severity-bar");
-        if (!bar) return;
-
-        const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4"));
-        const auditTitle = headings.find(h =>
-            h.textContent.toUpperCase().includes("AHHCS HOST HARDENING AUDIT")
-        );
-
-        if (auditTitle) {{
-            let candidate = auditTitle.parentElement;
-            let bestBox = null;
-            while (candidate && candidate !== document.body) {{
-                const rect = candidate.getBoundingClientRect();
-                const hasFindings = candidate.textContent.toUpperCase().includes("SEVERITY FINDINGS") ||
-                                    candidate.textContent.toUpperCase().includes("UNCLASSIFIED FINDINGS");
-                if (!hasFindings && rect.height > 0 && rect.height < 360) {{
-                    bestBox = candidate;
-                }}
-                if (hasFindings) break;
-                candidate = candidate.parentElement;
-            }}
-            if (bestBox) {{
-                bestBox.insertAdjacentElement("afterend", bar);
-                return;
-            }}
-            auditTitle.insertAdjacentElement("afterend", bar);
-            return;
-        }}
-
-        const firstSec = headings.find(h => ahhcsDetectSectionSeverity(h.textContent) !== null);
-        if (firstSec) {{
-            firstSec.insertAdjacentElement("beforebegin", bar);
-        }}
-    }}
-
     function ahhcsFilterSeverity(level) {{
         const target = level.toUpperCase();
-        ahhcsPlaceSeverityBar();
-
         document.querySelectorAll(".ahhcs-sev-btn").forEach(btn => {{
             btn.classList.toggle("active", btn.getAttribute("data-sev") === target);
         }});
-
-        document.querySelectorAll(".ahhcs-hidden").forEach(el => el.classList.remove("ahhcs-hidden"));
-        if (target === "ALL") return;
-
-        const bar = document.getElementById("ahhcs-severity-bar");
-        const candidates = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, p, span")).filter(el => {{
-            if (el.closest("#ahhcs-top-bar") || el.closest("#ahhcs-severity-bar")) return false;
-            if (el.children.length > 3) return false;
-            return ahhcsDetectSectionSeverity(el.textContent) !== null;
-        }});
-
-        const sectionHeaders = candidates.filter(el => {{
-            const txt = el.textContent.toUpperCase();
-            return txt.includes("FINDINGS") || txt.includes("SEVERITY") || txt.trim() === "NONE" || txt.trim().startsWith("NONE ");
-        }});
-
-        sectionHeaders.forEach((hdr, idx) => {{
-            const secSev = ahhcsDetectSectionSeverity(hdr.textContent);
-            if (!secSev || secSev === target) return;
-
-            hdr.classList.add("ahhcs-hidden");
-            const nextHdr = sectionHeaders[idx + 1] || null;
-            let sib = hdr.nextElementSibling;
-            while (sib && sib !== nextHdr) {{
-                if (sib !== bar && !sib.contains(nextHdr)) {{
-                    sib.classList.add("ahhcs-hidden");
-                }} else if (sib.contains(nextHdr)) {{
-                    for (const child of Array.from(sib.children)) {{
-                        if (child === nextHdr || child.contains(nextHdr)) break;
-                        child.classList.add("ahhcs-hidden");
-                    }}
-                    break;
-                }}
-                sib = sib.nextElementSibling;
-            }}
+        document.querySelectorAll(".severity-section").forEach(sec => {{
+            const secSev = (sec.getAttribute("data-section-sev") || "").toUpperCase();
+            sec.classList.toggle("ahhcs-hidden", target !== "ALL" && secSev !== target);
         }});
     }}
-
-    document.addEventListener("DOMContentLoaded", ahhcsPlaceSeverityBar);
-    ahhcsPlaceSeverityBar();
     </script>
     <!-- AHHCS_CONTROLS_END -->"""
 
@@ -456,6 +394,60 @@ def inject_report_controls(html_path: str, dashboard_url: str):
 
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(content)
+
+
+def _parse_report_results(report: ScanReport) -> list:
+    if not report.results_json:
+        return []
+    try:
+        data = json.loads(report.results_json)
+        return data if isinstance(data, list) else []
+    except (ValueError, TypeError):
+        return []
+
+
+def build_report_comparison(previous_report: ScanReport, current_report: ScanReport) -> dict:
+    """Compares previous_report (baseline) against current_report (present)."""
+    score_delta = round(current_report.score_percentage - previous_report.score_percentage, 2)
+    passed_delta = current_report.passed_checks - previous_report.passed_checks
+    exec_delta = round((current_report.execution_time or 0.0) - (previous_report.execution_time or 0.0), 4)
+
+    prev_items = _parse_report_results(previous_report)
+    curr_items = _parse_report_results(current_report)
+
+    prev_map = {item.get("rule_id"): item for item in prev_items if item.get("rule_id")}
+    curr_map = {item.get("rule_id"): item for item in curr_items if item.get("rule_id")}
+    all_ids = list(dict.fromkeys(list(prev_map.keys()) + list(curr_map.keys())))
+
+    newly_fixed = []
+    regressed = []
+    still_failing = []
+
+    for rid in all_ids:
+        prev_r = prev_map.get(rid)
+        curr_r = curr_map.get(rid)
+        prev_passed = bool(prev_r.get("passed")) if prev_r else None
+        curr_passed = bool(curr_r.get("passed")) if curr_r else None
+        base_entry = dict(curr_r or prev_r or {})
+        base_entry["prev_actual"] = prev_r.get("actual") if prev_r else "N/A"
+        base_entry["curr_actual"] = curr_r.get("actual") if curr_r else "N/A"
+
+        if prev_passed is False and curr_passed is True:
+            newly_fixed.append(base_entry)
+        elif prev_passed is True and curr_passed is False:
+            regressed.append(base_entry)
+        elif curr_passed is False:
+            still_failing.append(base_entry)
+
+    return {
+        "score_delta": score_delta,
+        "passed_delta": passed_delta,
+        "exec_delta": exec_delta,
+        "newly_fixed": newly_fixed,
+        "regressed": regressed,
+        "still_failing": still_failing,
+        "has_rule_details": bool(prev_items and curr_items),
+    }
 
 
 @app.route("/")
@@ -534,10 +526,15 @@ def dashboard():
         .order_by(ScanReport.user_scan_number.desc(), ScanReport.id.desc())
         .all()
     )
+    latest_report = user_reports[0] if len(user_reports) >= 1 else None
+    previous_report = user_reports[1] if len(user_reports) >= 2 else None
+
     return render_template(
         "dashboard.html",
         username=current_user.username,
         reports=user_reports,
+        latest_report=latest_report,
+        previous_report=previous_report,
         health=get_system_health()
     )
 
@@ -554,6 +551,7 @@ def run_scan():
     rules_path = os.path.join(BASE_DIR, "rules.json")
     audit_results, duration = execute_audit_rules(rules_path, "all")
     score_data = calculate_compliance_score(audit_results)
+    score_data["execution_time_seconds"] = duration
 
     next_scan_num = ScanReport.query.filter_by(user_id=current_user.id).count() + 1
 
@@ -565,6 +563,7 @@ def run_scan():
         total_checks=score_data["total_checks"],
         execution_time=duration,
         report_file="",
+        results_json=json.dumps(audit_results),
         user_id=current_user.id
     )
     db.session.add(new_report)
@@ -574,12 +573,50 @@ def run_scan():
     full_path = os.path.join(REPORTS_DIR, filename)
 
     export_html_report(audit_results, score_data, full_path)
-    inject_report_controls(full_path, url_for("dashboard"))
+    inject_report_controls(
+        full_path,
+        url_for("dashboard"),
+        url_for("download_report", report_id=new_report.id)
+    )
 
     new_report.report_file = filename
     db.session.commit()
 
     return redirect(url_for("view_report", report_id=new_report.id))
+
+
+@app.route("/compare")
+@login_required
+def compare_select():
+    prev_id = request.args.get("previous_id", type=int)
+    curr_id = request.args.get("current_id", type=int)
+    if not prev_id or not curr_id:
+        flash("Please select both a previous report and a present report to compare.", "warning")
+        return redirect(url_for("dashboard"))
+    return redirect(url_for("compare_reports", report_a_id=prev_id, report_b_id=curr_id))
+
+
+@app.route("/compare/<int:report_a_id>/<int:report_b_id>")
+@login_required
+def compare_reports(report_a_id: int, report_b_id: int):
+    rep_a = db.session.get(ScanReport, report_a_id)
+    rep_b = db.session.get(ScanReport, report_b_id)
+    if not rep_a or not rep_b or rep_a.user_id != current_user.id or rep_b.user_id != current_user.id:
+        abort(404)
+
+    if rep_a.user_scan_number <= rep_b.user_scan_number:
+        previous_report, current_report = rep_a, rep_b
+    else:
+        previous_report, current_report = rep_b, rep_a
+
+    comparison = build_report_comparison(previous_report, current_report)
+    return render_template(
+        "compare.html",
+        username=current_user.username,
+        previous_report=previous_report,
+        current_report=current_report,
+        comparison=comparison
+    )
 
 
 @app.route("/report/<int:report_id>")
@@ -595,8 +632,38 @@ def view_report(report_id: int):
         flash("Report file not found on disk.", "danger")
         return redirect(url_for("dashboard"))
 
-    inject_report_controls(full_path, url_for("dashboard"))
+    inject_report_controls(
+        full_path,
+        url_for("dashboard"),
+        url_for("download_report", report_id=report.id)
+    )
     return send_from_directory(REPORTS_DIR, safe_name)
+
+
+@app.route("/report/<int:report_id>/download")
+@login_required
+def download_report(report_id: int):
+    report = db.session.get(ScanReport, report_id)
+    if not report or report.user_id != current_user.id or not report.report_file:
+        abort(404)
+
+    safe_name = os.path.basename(report.report_file)
+    full_path = os.path.join(REPORTS_DIR, safe_name)
+    if not os.path.exists(full_path):
+        flash("Report file not found on disk.", "danger")
+        return redirect(url_for("dashboard"))
+
+    inject_report_controls(
+        full_path,
+        url_for("dashboard"),
+        url_for("download_report", report_id=report.id)
+    )
+    return send_from_directory(
+        REPORTS_DIR,
+        safe_name,
+        as_attachment=True,
+        download_name=f"ahhcs_scan_{report.user_scan_number}.html"
+    )
 
 
 if __name__ == "__main__":

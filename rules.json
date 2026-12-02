@@ -5,7 +5,9 @@
     "severity": "High",
     "description": "Disable direct root login over SSH",
     "parameter": "PermitRootLogin",
-    "expected": "no"
+    "expected": "no",
+    "impact": "Allows attackers who compromise or brute-force the root password to gain direct superuser access over SSH.",
+    "remediation": "Set 'PermitRootLogin no' in /etc/ssh/sshd_config and reload the SSH service (e.g., systemctl reload sshd)."
   },
   {
     "rule_id": "SSH-02",
@@ -13,7 +15,9 @@
     "severity": "High",
     "description": "Disallow empty passwords for SSH authentication",
     "parameter": "PermitEmptyPasswords",
-    "expected": "no"
+    "expected": "no",
+    "impact": "Accounts without passwords could be accessed remotely over SSH without authentication.",
+    "remediation": "Set 'PermitEmptyPasswords no' in /etc/ssh/sshd_config and reload the SSH daemon."
   },
   {
     "rule_id": "FILE-01",
@@ -21,7 +25,9 @@
     "severity": "High",
     "description": "Restrict shadow password file permissions to 0600",
     "path": "/etc/shadow",
-    "expected_octal": "0600"
+    "expected_octal": "0600",
+    "impact": "World- or group-readable shadow files expose password hashes to local offline cracking attempts.",
+    "remediation": "Run 'chmod 0600 /etc/shadow' as root to restrict access strictly to the owner."
   },
   {
     "rule_id": "FILE-02",
@@ -29,14 +35,18 @@
     "severity": "High",
     "description": "Verify SSH daemon configuration file permissions",
     "path": "/etc/ssh/sshd_config",
-    "expected_octal": "0644"
+    "expected_octal": "0644",
+    "impact": "Overly permissive sshd_config files allow unauthorized users to inspect or tamper with SSH security controls.",
+    "remediation": "Set appropriate permissions on /etc/ssh/sshd_config (e.g., 'chmod 0644 /etc/ssh/sshd_config' or '0600' per policy)."
   },
   {
     "rule_id": "SUID-01",
     "category": "suid",
     "severity": "High",
     "description": "Verify SUID bit status on passwd binary",
-    "path": "/usr/bin/passwd"
+    "path": "/usr/bin/passwd",
+    "impact": "SUID binaries execute with elevated privileges; any flaw or misconfiguration increases privilege escalation risk.",
+    "remediation": "Audit SUID usage on /usr/bin/passwd and remove SUID ('chmod u-s /usr/bin/passwd') if not required in your environment."
   },
   {
     "rule_id": "SSH-03",
@@ -44,7 +54,9 @@
     "severity": "Medium",
     "description": "Disable TCP port forwarding in SSH daemon",
     "parameter": "AllowTcpForwarding",
-    "expected": "no"
+    "expected": "no",
+    "impact": "Attackers with SSH access can tunnel traffic to internal network services that are not directly exposed.",
+    "remediation": "Set 'AllowTcpForwarding no' in /etc/ssh/sshd_config and reload the SSH service."
   },
   {
     "rule_id": "SSH-04",
@@ -52,7 +64,9 @@
     "severity": "Medium",
     "description": "Set SSH idle session timeout interval to 300 seconds",
     "parameter": "ClientAliveInterval",
-    "expected": "300"
+    "expected": "300",
+    "impact": "Unattended or idle SSH sessions remain open indefinitely, increasing hijack risk on shared or unlocked terminals.",
+    "remediation": "Set 'ClientAliveInterval 300' in /etc/ssh/sshd_config and reload the SSH service."
   },
   {
     "rule_id": "SSH-05",
@@ -60,7 +74,9 @@
     "severity": "Medium",
     "description": "Disable host-based authentication over SSH",
     "parameter": "HostbasedAuthentication",
-    "expected": "no"
+    "expected": "no",
+    "impact": "Host-based trust relationships can be abused if a trusted client host is spoofed or compromised.",
+    "remediation": "Set 'HostbasedAuthentication no' in /etc/ssh/sshd_config and reload the SSH service."
   },
   {
     "rule_id": "SYSCTL-01",
@@ -68,7 +84,9 @@
     "severity": "Medium",
     "description": "Check IPv4 packet forwarding kernel setting",
     "parameter": "net.ipv4.ip_forward",
-    "expected": "0"
+    "expected": "0",
+    "impact": "Enabling IPv4 forwarding allows the host to route packets between interfaces, acting as a router if unintended.",
+    "remediation": "Set 'net.ipv4.ip_forward = 0' in /etc/sysctl.conf or /etc/sysctl.d/ and apply with 'sysctl --system'."
   },
   {
     "rule_id": "FILE-03",
@@ -76,7 +94,9 @@
     "severity": "Medium",
     "description": "Verify permissions on group account file",
     "path": "/etc/group",
-    "expected_octal": "0600"
+    "expected_octal": "0600",
+    "impact": "Excessive permissions on group metadata can reveal group memberships or allow unauthorized modification.",
+    "remediation": "Adjust permissions on /etc/group using 'chmod' to match your target policy (e.g., 'chmod 0600 /etc/group')."
   },
   {
     "rule_id": "SSH-06",
@@ -84,7 +104,9 @@
     "severity": "Low",
     "description": "Disable X11 forwarding over SSH sessions",
     "parameter": "X11Forwarding",
-    "expected": "no"
+    "expected": "no",
+    "impact": "X11 forwarding over SSH expands the attack surface and can expose X display sessions if misconfigured.",
+    "remediation": "Set 'X11Forwarding no' in /etc/ssh/sshd_config and reload the SSH service."
   },
   {
     "rule_id": "SSH-07",
@@ -92,7 +114,9 @@
     "severity": "Low",
     "description": "Set SSH logging level to INFO",
     "parameter": "LogLevel",
-    "expected": "info"
+    "expected": "info",
+    "impact": "Insufficient SSH logging reduces visibility into authentication attempts and session activity during incident investigation.",
+    "remediation": "Set 'LogLevel INFO' in /etc/ssh/sshd_config and reload the SSH service."
   },
   {
     "rule_id": "SSH-08",
@@ -100,7 +124,9 @@
     "severity": "Low",
     "description": "Enable strict mode checks on SSH key and home directory permissions",
     "parameter": "StrictModes",
-    "expected": "yes"
+    "expected": "yes",
+    "impact": "Without StrictModes, SSH may accept authentication using keys or directories with overly permissive modes.",
+    "remediation": "Set 'StrictModes yes' in /etc/ssh/sshd_config and reload the SSH service."
   },
   {
     "rule_id": "SSH-09",
@@ -108,14 +134,18 @@
     "severity": "Low",
     "description": "Ignore legacy rhosts and shosts files for SSH",
     "parameter": "IgnoreRhosts",
-    "expected": "yes"
+    "expected": "yes",
+    "impact": "Legacy .rhosts and .shosts files provide weak host-based trust and should not be honored.",
+    "remediation": "Set 'IgnoreRhosts yes' in /etc/ssh/sshd_config and reload the SSH service."
   },
   {
     "rule_id": "SUID-02",
     "category": "suid",
     "severity": "Low",
     "description": "Check SUID bit status on sudo binary",
-    "path": "/usr/bin/sudo"
+    "path": "/usr/bin/sudo",
+    "impact": "SUID on sudo is standard for privilege elevation, but any unauthorized change or binary replacement is high risk.",
+    "remediation": "Verify package integrity and permissions on /usr/bin/sudo ('chmod 4755 /usr/bin/sudo' on standard systems)."
   },
   {
     "rule_id": "FILE-04",
@@ -123,7 +153,9 @@
     "severity": "None",
     "description": "Verify permissions on system passwd file",
     "path": "/etc/passwd",
-    "expected_octal": "0600"
+    "expected_octal": "0600",
+    "impact": "Exposes local user account names and home/shell paths if more permissive than intended.",
+    "remediation": "Update permissions on /etc/passwd with 'chmod 0600 /etc/passwd' if required by your scan profile."
   },
   {
     "rule_id": "FILE-05",
@@ -131,7 +163,9 @@
     "severity": "None",
     "description": "Check permissions on /etc/ssh configuration directory",
     "path": "/etc/ssh",
-    "expected_octal": "0755"
+    "expected_octal": "0755",
+    "impact": "Protects SSH host keys and configuration files stored inside /etc/ssh from unauthorized modification.",
+    "remediation": "Run 'chmod 0755 /etc/ssh' to restore standard directory permissions."
   },
   {
     "rule_id": "FILE-06",
@@ -139,7 +173,9 @@
     "severity": "None",
     "description": "Check permissions on project README file",
     "path": "README.md",
-    "expected_octal": "0644"
+    "expected_octal": "0644",
+    "impact": "Ensures project documentation has predictable read/write permissions across local and shared workspaces.",
+    "remediation": "Run 'chmod 0644 README.md' to set standard file permissions."
   },
   {
     "rule_id": "SSH-10",
@@ -147,7 +183,9 @@
     "severity": "None",
     "description": "Check pre-login SSH banner configuration",
     "parameter": "Banner",
-    "expected": "none"
+    "expected": "none",
+    "impact": "Controls whether a pre-authentication banner is displayed prior to SSH login prompts.",
+    "remediation": "Set 'Banner none' (or a desired banner path) in /etc/ssh/sshd_config and reload SSH."
   },
   {
     "rule_id": "SYSCTL-02",
@@ -155,6 +193,8 @@
     "severity": "None",
     "description": "Check kernel ASLR randomization level (2 = full)",
     "parameter": "kernel.randomize_va_space",
-    "expected": "2"
+    "expected": "2",
+    "impact": "Address Space Layout Randomization (ASLR) makes memory exploitation harder by randomizing memory layouts.",
+    "remediation": "Set 'kernel.randomize_va_space = 2' in /etc/sysctl.conf or /etc/sysctl.d/ and run 'sysctl --system'."
   }
 ]

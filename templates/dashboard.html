@@ -7,13 +7,19 @@
         body { font-family: monospace; background: #ffffff; color: #000000; margin: 0; padding: 2.5rem; }
         .container { max-width: 860px; margin: 0 auto; border: 1px solid #000000; padding: 2rem; background: #ffffff; }
         .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #000000; padding-bottom: 1rem; margin-bottom: 1.5rem; }
-        .btn { background: #000000; color: #ffffff; padding: 0.55rem 1.1rem; text-decoration: none; border: none; font-weight: bold; cursor: pointer; display: inline-block; font-family: monospace; }
+        .btn { background: #000000; color: #ffffff; padding: 0.55rem 1.1rem; text-decoration: none; border: 1px solid #000000; font-weight: bold; cursor: pointer; display: inline-block; font-family: monospace; }
         .btn:hover { background: #333333; }
+        .btn-outline { background: #ffffff; color: #000000; padding: 0.5rem 1rem; text-decoration: none; border: 1px solid #000000; font-weight: bold; cursor: pointer; display: inline-block; font-family: monospace; }
+        .btn-outline:hover { background: #f1f5f9; }
         .health-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 0.6rem; }
         .health-box { border: 1px solid #000000; padding: 0.9rem; background: #ffffff; }
         .health-label { font-size: 0.8rem; text-transform: uppercase; margin-bottom: 0.4rem; }
         .health-val { font-weight: bold; font-size: 0.95rem; line-height: 1.4; }
         .live-note { font-size: 0.78rem; color: #333333; margin-bottom: 1.5rem; }
+        .compare-box { border: 1px solid #000000; padding: 1.1rem; margin-top: 1.75rem; background: #ffffff; }
+        .compare-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.9rem; }
+        .compare-form { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+        .compare-form select { font-family: monospace; padding: 0.45rem 0.6rem; border: 1px solid #000000; background: #ffffff; color: #000000; }
         table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
         th, td { border: 1px solid #000000; padding: 0.75rem; text-align: left; }
         th { background: #f1f5f9; }
@@ -52,6 +58,40 @@
         <form action="{{ url_for('run_scan') }}" method="POST">
             <button type="submit" class="btn">Run Live Audit &amp; Open Report</button>
         </form>
+
+        {% if latest_report and previous_report %}
+        <div class="compare-box">
+            <div class="compare-top">
+                <strong>Compare Audit Reports (Previous vs. Present)</strong>
+                <a class="btn" href="{{ url_for('compare_reports', report_a_id=previous_report.id, report_b_id=latest_report.id) }}">
+                    Compare Latest (#{{ latest_report.user_scan_number }}) vs Previous (#{{ previous_report.user_scan_number }})
+                </a>
+            </div>
+            <form class="compare-form" action="{{ url_for('compare_select') }}" method="GET">
+                <label>
+                    Previous:
+                    <select name="previous_id">
+                        {% for r in reports %}
+                        <option value="{{ r.id }}" {% if r.id == previous_report.id %}selected{% endif %}>
+                            #{{ r.user_scan_number }} ({{ r.timestamp }} - {{ r.score_percentage }}%)
+                        </option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>
+                    Present:
+                    <select name="current_id">
+                        {% for r in reports %}
+                        <option value="{{ r.id }}" {% if r.id == latest_report.id %}selected{% endif %}>
+                            #{{ r.user_scan_number }} ({{ r.timestamp }} - {{ r.score_percentage }}%)
+                        </option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <button type="submit" class="btn-outline">Compare Selected</button>
+            </form>
+        </div>
+        {% endif %}
 
         <h3 style="margin-top: 2rem;">Audit History Logs</h3>
         <table>

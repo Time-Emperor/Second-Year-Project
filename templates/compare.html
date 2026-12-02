@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AHHCS Report Comparison</title>
+<style>
+    * { box-sizing: border-box; }
+    body {
+        font-family: monospace;
+        background: #ffffff;
+        color: #000000;
+        margin: 0;
+        padding: 20px;
+    }
+    .wrap {
+        max-width: 1060px;
+        margin: 0 auto;
+    }
+    .top-bar {
+        border: 1px solid #000000;
+        padding: 10px 16px;
+        margin-bottom: 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .btn-dark {
+        display: inline-block;
+        padding: 8px 14px;
+        background: #000000;
+        color: #ffffff;
+        text-decoration: none;
+        font-weight: bold;
+        border: 1px solid #000000;
+        cursor: pointer;
+        font-family: monospace;
+    }
+    .btn-light {
+        display: inline-block;
+        padding: 8px 14px;
+        background: #ffffff;
+        color: #000000;
+        text-decoration: none;
+        font-weight: bold;
+        border: 1px solid #000000;
+        cursor: pointer;
+        font-family: monospace;
+    }
+    .summary-box {
+        border: 1px solid #000000;
+        padding: 16px 20px;
+        margin-bottom: 18px;
+    }
+    .meta-line {
+        margin-top: 8px;
+        line-height: 1.6;
+        font-size: 13px;
+    }
+    .deltas {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+    .delta-card {
+        border: 1px solid #000000;
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 92px;
+    }
+    .delta-label {
+        font-size: 12px;
+        text-transform: uppercase;
+    }
+    .delta-val {
+        font-size: 24px;
+        font-weight: bold;
+        margin-top: 8px;
+    }
+    .delta-pos { color: #166534; }
+    .delta-neg { color: #991b1b; }
+    .notice-box {
+        border: 1px solid #000000;
+        background: #f9fafb;
+        padding: 12px 14px;
+        margin-bottom: 18px;
+        font-size: 13px;
+    }
+    .group-section {
+        margin-top: 22px;
+    }
+    .group-section h2 {
+        border-bottom: 1px solid #000000;
+        padding-bottom: 6px;
+        font-size: 17px;
+    }
+    details.rule-item {
+        border: 1px solid #000000;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+        background: #ffffff;
+    }
+    details.rule-item summary {
+        cursor: pointer;
+        font-weight: bold;
+    }
+    .rule-sub {
+        margin-top: 8px;
+        font-size: 13px;
+    }
+    .rule-detail-box {
+        margin-top: 10px;
+        padding: 10px 12px;
+        background: #f9fafb;
+        border-top: 1px dashed #000000;
+        font-size: 13px;
+        line-height: 1.45;
+    }
+    @media (max-width: 760px) {
+        .deltas { grid-template-columns: 1fr; }
+    }
+    @media print {
+        .top-bar { display: none !important; }
+    }
+</style>
+</head>
+<body>
+<div class="wrap">
+    <div class="top-bar">
+        <a href="{{ url_for('dashboard') }}" class="btn-dark">&larr; Back to Dashboard</a>
+        <button type="button" class="btn-light" onclick="window.print()">Print / Save PDF</button>
+    </div>
+
+    <div class="summary-box">
+        <h1 style="margin:0;">Report Comparison: Scan #{{ previous_report.user_scan_number }} &rarr; Scan #{{ current_report.user_scan_number }}</h1>
+        <div class="meta-line">
+            <div><strong>Previous:</strong> Scan #{{ previous_report.user_scan_number }} ({{ previous_report.timestamp }}) &mdash; <strong>{{ previous_report.score_percentage }}%</strong> ({{ previous_report.passed_checks }}/{{ previous_report.total_checks }})</div>
+            <div><strong>Present:</strong> Scan #{{ current_report.user_scan_number }} ({{ current_report.timestamp }}) &mdash; <strong>{{ current_report.score_percentage }}%</strong> ({{ current_report.passed_checks }}/{{ current_report.total_checks }})</div>
+        </div>
+    </div>
+
+    <div class="deltas">
+        <div class="delta-card">
+            <div class="delta-label">Compliance Score Delta</div>
+            <div class="delta-val {% if comparison.score_delta > 0 %}delta-pos{% elif comparison.score_delta < 0 %}delta-neg{% endif %}">
+                {{ "%+.2f"|format(comparison.score_delta) }}%
+            </div>
+        </div>
+        <div class="delta-card">
+            <div class="delta-label">Passed Checks Delta</div>
+            <div class="delta-val {% if comparison.passed_delta > 0 %}delta-pos{% elif comparison.passed_delta < 0 %}delta-neg{% endif %}">
+                {{ "%+d"|format(comparison.passed_delta) }}
+            </div>
+        </div>
+        <div class="delta-card">
+            <div class="delta-label">Execution Time Delta</div>
+            <div class="delta-val">{{ "%+.4f"|format(comparison.exec_delta) }}s</div>
+        </div>
+    </div>
+
+    {% if not comparison.has_rule_details %}
+    <div class="notice-box">
+        <strong>Note on Rule-Level Diff:</strong> One or both selected scans were recorded before rule-level snapshots were saved. Run two scans after this update (or compare two newer scans) to populate <em>Newly Fixed</em>, <em>Regressed</em>, and <em>Still Failing</em> rules.
+    </div>
+    {% endif %}
+
+    {% set sections = [
+        ("Newly Fixed (Fail -> Pass)", comparison.newly_fixed),
+        ("Regressed (Pass -> Fail)", comparison.regressed),
+        ("Still Failing", comparison.still_failing)
+    ] %}
+
+    {% for title, items in sections %}
+    <section class="group-section">
+        <h2>{{ title }} ({{ items|length }})</h2>
+        {% if items %}
+            {% for r in items %}
+            <details class="rule-item">
+                <summary>[{{ r.rule_id }}] {{ r.description }} ({{ r.severity }})</summary>
+                <div class="rule-sub">
+                    Previous Actual: <strong>{{ r.prev_actual }}</strong> &rarr; Present Actual: <strong>{{ r.curr_actual }}</strong> (Expected: <strong>{{ r.expected }}</strong>)
+                </div>
+                <div class="rule-detail-box">
+                    <div><strong>What It Does / Impact:</strong> {{ r.impact }}</div>
+                    <div style="margin-top:6px;"><strong>How to Solve / Remediation:</strong> {{ r.remediation }}</div>
+                </div>
+            </details>
+            {% endfor %}
+        {% else %}
+            <p>None in this category.</p>
+        {% endif %}
+    </section>
+    {% endfor %}
+</div>
+</body>
+</html>
